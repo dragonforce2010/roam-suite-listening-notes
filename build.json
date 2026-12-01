@@ -1,0 +1,25 @@
+{
+  "name": "Roam Suite: listening-notes",
+  "version": "1.0.0",
+  "main": "extension.js",
+  "sourceCommit": "5748c9c48c4531a86b2e4f522ca65847a807452f",
+  "dirty": false,
+  "sha256": "ed0e69a70fe2c9f230257a6c134cbb5e09a5282972666dbe8af5a837df892005",
+  "bytes": 72285,
+  "inputs": [
+    "packages/audio/src/model.ts",
+    "packages/audio/src/subtitles.ts",
+    "packages/core/src/v2/model.ts",
+    "packages/core/src/v2/runtime.tsx",
+    "packages/core/src/v2/ui.tsx",
+    "packages/listening-notes/src/ListeningDock.tsx",
+    "packages/listening-notes/src/index.tsx",
+    "packages/listening-notes/src/model.ts",
+    "packages/listening-notes/src/player.ts",
+    "packages/listening-notes/src/store.ts",
+    "roam-global:@blueprintjs/core",
+    "roam-global:react",
+    "roam-global:react-dom",
+    "roam-global:react/jsx-runtime"
+  ]
+}
