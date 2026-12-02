@@ -48,3 +48,50 @@ test('clip times keep tenths only when present', async () => {
   assert.equal(clipTime(3725.96), '01:02:06');
   assert.equal(pillTime(7.95), '00:07');
 });
+
+test('RSS episodes expose podcast:chapters and podcast:transcript links', async () => {
+  const { parseRss } = await import('../packages/listening-notes/src/model.ts');
+  const xml = `<rss xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>Show</title><item><title>Ep 1</title><enclosure url="https://x.io/1.mp3" type="audio/mpeg"/><podcast:chapters url="https://x.io/1.json" type="application/json+chapters"/><podcast:transcript url="https://x.io/1.vtt" type="text/vtt"/><podcast:transcript url="https://x.io/1.html" type="text/html"/></item></channel></rss>`;
+  const ep = parseRss(xml).episodes[0];
+  assert.equal(ep.chapters, 'https://x.io/1.json');
+  assert.deepEqual(ep.transcript, { url: 'https://x.io/1.vtt', type: 'text/vtt' });
+});
+
+test('chapters and JSON transcripts parse into seekable entries', async () => {
+  const { parseChapters, parseTranscriptJson } = await import('../packages/listening-notes/src/model.ts');
+  assert.deepEqual(parseChapters({ version: '1.2.0', chapters: [{ startTime: 0, title: 'Intro' }, { startTime: 95.5, title: 'Interview' }, { startTime: 30, title: 'Ads', toc: false }] }), [{ start: 0, title: 'Intro' }, { start: 95.5, title: 'Interview' }]);
+  assert.deepEqual(parseTranscriptJson({ segments: [{ startTime: 1, endTime: 2.5, body: 'Hello', speaker: 'Ana' }, { startTime: 2.5, endTime: 4, body: 'there' }] }), [{ start: 1, end: 2.5, text: 'Ana: Hello' }, { start: 2.5, end: 4, text: 'there' }]);
+});
+
+test('Apple Podcasts links resolve to an id for the lookup API', async () => {
+  const { applePodcastId } = await import('../packages/listening-notes/src/model.ts');
+  assert.equal(applePodcastId('https://podcasts.apple.com/us/podcast/the-show/id1234567890?i=1000'), '1234567890');
+  assert.equal(applePodcastId('https://example.com/feed.xml'), null);
+});
+
+test('Roam video blocks and native video timestamps are understood', async () => {
+  const { mediaUrlIn, nativeTimestamp } = await import('../packages/listening-notes/src/model.ts');
+  assert.equal(mediaUrlIn('{{[[video]]: https://www.youtube.com/watch?v=jNQXAC9IVRw}}'), 'https://www.youtube.com/watch?v=jNQXAC9IVRw');
+  assert.equal(mediaUrlIn('{{youtube: https://youtu.be/jNQXAC9IVRw}} notes'), 'https://youtu.be/jNQXAC9IVRw');
+  assert.equal(mediaUrlIn('Listen https://cdn.x.io/ep.mp3 later'), 'https://cdn.x.io/ep.mp3');
+  assert.equal(mediaUrlIn('no media here'), null);
+  assert.equal(nativeTimestamp('{{[[video-timestamp]]: 01:23}} the bit about zoos'), 83);
+  assert.equal(nativeTimestamp('{{video-timestamp: 1:02:03}}'), 3723);
+  assert.equal(nativeTimestamp('plain'), null);
+});
+
+test('a source lists its clips in time order for review playback', async () => {
+  const { clipsOf } = await import('../packages/listening-notes/src/model.ts');
+  const rows: [string, string][] = [
+    ['b2', 'Later {{audio-clip: [[Me at the zoo]] 00:12–00:15}}'],
+    ['b1', 'Opening {{audio-clip: [[Me at the zoo]] 00:03}} and {{audio-clip: [[Other]] 00:01}}'],
+  ];
+  assert.deepEqual(clipsOf(rows, 'Me at the zoo').map(c => [c.blockUid, c.start, c.end]), [['b1', 3, undefined], ['b2', 12, 15]]);
+});
+
+test('transcript text between two times, for clip previews', async () => {
+  const { cuesBetween } = await import('../packages/listening-notes/src/model.ts');
+  const cues = [{ start: 0, end: 2, text: 'one' }, { start: 2, end: 4, text: 'two' }, { start: 4, end: 6, text: 'three' }];
+  assert.equal(cuesBetween(cues, 2.5, 5), 'two three');
+  assert.equal(cuesBetween(cues, 1, undefined), 'one two');
+});

@@ -1,11 +1,11 @@
 {
   "name": "Roam Suite: listening-notes",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "main": "extension.js",
-  "sourceCommit": "5748c9c48c4531a86b2e4f522ca65847a807452f",
+  "sourceCommit": "9ab2c9801642bc2314d311ec1ed100d39715e7e7",
   "dirty": false,
-  "sha256": "ed0e69a70fe2c9f230257a6c134cbb5e09a5282972666dbe8af5a837df892005",
-  "bytes": 72285,
+  "sha256": "92e6012cf22d65009d0013f0794c6f4cbcca6568ea344c846f935327dd545e4e",
+  "bytes": 121734,
   "inputs": [
     "packages/audio/src/model.ts",
     "packages/audio/src/subtitles.ts",

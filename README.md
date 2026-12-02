@@ -1,64 +1,80 @@
 # Roam Suite: Listening Notes
 
-**Take notes while you listen. A player docked beside your page; one shortcut drops the current moment into the block you're typing as a clip you can replay. YouTube, podcasts and audio files, in [Roam Research](https://roamresearch.com).**
+**Take notes while you listen or watch: a player docked beside your page, and one key that turns the current moment into a clip you can replay. YouTube, podcasts, audio links and local files, for [Roam Research](https://roamresearch.com).**
 
 ![Listening Notes](docs/media/hero.webp)
 
-**▶ Watch the 1:28 walkthrough on YouTube** (this extension starts at 1:01): [https://youtu.be/9U-l6uJ6n90?t=61](https://youtu.be/9U-l6uJ6n90?t=61)
+**▶ Watch the walkthrough** (this extension starts at 1:19): [https://youtu.be/okO9m1eRYTY?t=79](https://youtu.be/okO9m1eRYTY?t=79)
 
-[![Roam Suite 1.0 walkthrough](docs/media/video-thumbnail.webp)](https://youtu.be/9U-l6uJ6n90?t=61)
+[![Roam Suite 1.1 walkthrough](docs/media/video-thumbnail.webp)](https://youtu.be/okO9m1eRYTY?t=79)
 
 [简体中文说明](README.zh-CN.md)
 
-## Why
+## Why it is different
 
-- **The player stays beside your notes.** A small dock you can move, collapse and keep open while you switch pages — never a popup covering your writing.
-- **⌥⇧T while typing.** Inserts `{{audio-clip: [[Source]] 12:31}}` at your cursor without leaving the block. It renders as a ▶ 12:31 pill; click it later to jump back.
-- **Clips with A–B.** Mark A and B (⌥⇧A, ⌥⇧B) and insert a clip (⌥⇧C) that plays exactly that range.
-- **YouTube, podcasts, files.** YouTube links, podcast RSS feeds (pick an episode), direct audio URLs, or a local file — local files play in your browser and are never uploaded.
-- **Transcripts.** Paste or open SRT/WebVTT subtitles: click a line to seek, or turn a line into a clip.
-- **Readable data.** Each source gets its own page (`source-url::`, `source-type::`), and clips are plain text that link to it.
-- **English and 简体中文**.
+| | YouTube Timestamp | Roam's video timestamps / Folio | YouTube Transcripts, Otter | **Listening Notes** |
+|---|---|---|---|---|
+| Sources | YouTube | Roam video blocks | import only | **YouTube, podcast feeds, Apple Podcasts, audio links, local files** |
+| Stamping while typing | at the start of the block | via a button | – | **⌥⇧T at the cursor, the block stays in edit mode** |
+| Clips (A–B ranges) | – | – | – | **mark A and B, loop, insert as a clip** |
+| Review | – | – | – | **play every clip of a source in order** |
+| Transcripts | – | – | imported as blocks (proxy, API key or account) | **subtitle files and podcast transcripts; select a line to clip it** |
+| Player | inside the page, scrolls away | inside the page | – | **dock that stays put across pages, mini bar, media keys for audio** |
+
+- **Keep typing.** The dock stays on screen while you move between pages. In any block, **⌥⇧T** inserts `{{audio-clip: [[Source]] 01:02}}` at the cursor without leaving the block; it renders as a ▶ pill that replays that moment.
+- **Clips, not just timestamps.** **⌥⇧A** and **⌥⇧B** mark a range, **⌥⇧R** loops it, **⌥⇧C** inserts it. Hover a pill to see what was said when a transcript is loaded.
+- **Review what you saved.** The Clips tab lists every clip of the current source in time order; **Play every clip in order** turns your notes into a highlight reel.
+- **Transcripts and chapters.** Paste or choose an SRT/WebVTT file — or load a podcast episode that ships `podcast:transcript` and `podcast:chapters`, which appear automatically. Select any transcript text and insert it as a clip with its exact time.
+- **Works with Roam's video blocks.** Right-click a block with `{{[[video]]}}` or a YouTube/audio link → *Open in Listening Notes*; native `{{[[video-timestamp]]}}` children can be turned into clips in one reviewed step.
+- **Readable and private.** Clips are plain text that still reads well without the extension. The source page keeps `source-url::` and `source-type::`. Local files play in your browser and are never uploaded.
 
 ## Install
 
 1. In Roam, open **Roam Depot** from the left sidebar.
 2. Search for **Roam Suite: Listening Notes** and click **Install**.
-3. Click the headset icon in the top bar.
+3. Click the headset icon in the top bar, paste a link — or choose **Try with a sample**.
 
 ## Using it
 
-### Notes with timestamps
+### Timestamps while typing
 
-![Timestamped notes](docs/media/notes.gif)
+![Timestamps while typing](docs/media/notes.gif)
 
-1. Click the **headset** icon, paste a YouTube, podcast RSS or audio link and press **Load** (or **Choose a local file…**). A source page is created, named after the title.
-2. Play, then write in any block. Press **⌥⇧T** to insert the current moment; keep typing.
-3. Click a **▶ pill** later to jump back to that moment (Shift-click opens the source page).
+Paste a YouTube, podcast feed, Apple Podcasts or audio link (or choose a local file) and press **Load**. A source page is created for it. Play, click into any block, write, and press **⌥⇧T** whenever something matters. Click a ▶ pill later to jump back; Shift-click opens the source page.
 
-| Shortcut | Action |
-| --- | --- |
+### Clip review and the mini bar
+
+![Clip review](docs/media/review.gif)
+
+Mark **A** and **B**, insert the clip, then open **Clips** and **Play every clip in order**. Collapse the dock to a mini bar (play/pause, time, timestamp) when you need the space.
+
+### Transcript to clip
+
+![Transcript to clip](docs/media/transcript.gif)
+
+Load a transcript, click a line to jump there, or select text and **Insert as clip**.
+
+### Keys
+
+| Keys | Action |
+|---|---|
+| ⌥⇧T | Insert the current time at the cursor |
 | ⌥⇧K | Play / pause |
-| ⌥⇧J / ⌥⇧L | Back / forward 5 s |
-| ⌥⇧T | Insert the current timestamp |
-| ⌥⇧A / ⌥⇧B | Mark A / B |
-| ⌥⇧C | Insert the A–B clip |
+| ⌥⇧J · ⌥⇧L | Back / forward (5 s; 10 s from the command palette) |
+| ⌥⇧A · ⌥⇧B · ⌥⇧C | Mark A · mark B · insert the A–B clip |
+| ⌥⇧R | Loop A–B |
+| ⌥⇧P | Play the clip in the block you are editing |
+| ⌥⇧M · ⌥⇧↑ · ⌥⇧↓ | Mute · volume up · volume down |
 
-The same actions are in the command palette (*Listening Notes: …*), so you can rebind them in Roam's hotkey settings. If no block is being edited, the clip is added to the source page.
+Headphone and keyboard media keys control audio and podcast playback.
 
-### Transcript
+## What it writes
 
-![Transcript](docs/media/transcript.gif)
-
-In the **Transcript** tab, paste SRT/WebVTT text or choose a subtitle file, then **Load transcript**. The current line is highlighted while playing; click a line to seek, or ✂ to insert it as a clip.
-
-## Privacy
-
-Local files are played from memory and never uploaded; choose the file again after reloading. YouTube plays through its standard embedded player. Podcast feeds are read directly by your browser; feeds that block browser access ask for an episode link instead.
+A source page per media source (three attribute lines), and the clips you insert. Everything else — position, A/B marks, transcript — lives only in your browser session.
 
 ## Credits
 
-Inspired by [logseq-audiosnippet-plugin](https://github.com/tinpotnick/logseq-audiosnippet-plugin) by Nick Knight (MIT, notice in `licenses/`). Demo video: *Big Buck Bunny* © 2008 Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+Original implementation; the subtitle parser is shared with the earlier Roam Suite audio extension (MIT, notice in `licenses/`).
 
 Part of **Roam Suite**: [Graph Doctor](https://github.com/dragonforce2010/roam-suite-graph-doctor) · [Living Mindmap & PDF](https://github.com/dragonforce2010/roam-suite-living-mindmap) · [Listening Notes](https://github.com/dragonforce2010/roam-suite-listening-notes)
 

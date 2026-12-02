@@ -1,3 +1,13 @@
+# 1.1.0
+
+- Redesigned dock: welcoming empty state with recent sources and a sample, one progress bar (YouTube's own controls hidden), seek bar with the A–B range and chapter ticks, large play button, speed menu, mute.
+- A–B loop; clips tab listing every clip of the source in time order with "Play every clip in order"; collapsed mini player.
+- Podcasts: podcast:chapters and podcast:transcript load with the episode; Apple Podcasts links resolve to the feed.
+- Transcript: select text and insert it as a clip with its exact time; clip pills preview the transcript on hover.
+- Roam video blocks: "Open in Listening Notes"; native video timestamps become clips after a preview.
+- Keys: ⌥⇧R loop, ⌥⇧P play the clip in this block, ⌥⇧M mute, ⌥⇧↑/↓ volume; 5 or 10 s skips; media keys for audio.
+- The dock never hangs off the bottom of the window.
+
 # 1.0.0
 
 First release.

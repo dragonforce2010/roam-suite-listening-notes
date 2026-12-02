@@ -77,7 +77,7 @@ export function readSourceAttributes(lines: readonly string[]): { url?: string; 
 /** Page title for a new source: the media title, made safe for `[[ ]]`. */
 export const pageTitleFor = (title: string) => title.replace(/[\[\]#]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled recording';
 
-export interface Episode { title: string; url: string; date?: string }
+export interface Episode { title: string; url: string; date?: string; chapters?: string; transcript?: { url: string; type: string } }
 const unxml = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').trim();
 /** Episodes with an audio enclosure, newest first as in the feed. */
 export function parseRss(xml: string): { title: string; episodes: Episode[] } {
@@ -86,10 +86,62 @@ export function parseRss(xml: string): { title: string; episodes: Episode[] } {
   for (const item of xml.match(/<item[\s>][\s\S]*?<\/item>/g) ?? []) {
     const url = /<enclosure[^>]*\burl=["']([^"']+)["']/.exec(item)?.[1];
     if (!url) continue;
-    episodes.push({ title: unxml(/<title>([\s\S]*?)<\/title>/.exec(item)?.[1] ?? 'Episode'), url: unxml(url), date: unxml(/<pubDate>([\s\S]*?)<\/pubDate>/.exec(item)?.[1] ?? '') || undefined });
+    const ep: Episode = { title: unxml(/<title>([\s\S]*?)<\/title>/.exec(item)?.[1] ?? 'Episode'), url: unxml(url), date: unxml(/<pubDate>([\s\S]*?)<\/pubDate>/.exec(item)?.[1] ?? '') || undefined };
+    const chapters = /<podcast:chapters[^>]*\burl=["']([^"']+)["']/.exec(item)?.[1]; if (chapters) ep.chapters = unxml(chapters);
+    // Prefer timed formats we can read: WebVTT, SRT, then the JSON transcript format.
+    const transcripts = [...item.matchAll(/<podcast:transcript\b([^>]*)>/g)].map(m => ({ url: unxml(/\burl=["']([^"']+)["']/.exec(m[1])?.[1] ?? ''), type: (/\btype=["']([^"']+)["']/.exec(m[1])?.[1] ?? '').toLowerCase() })).filter(t => t.url);
+    const rank = (t: string) => ['text/vtt', 'application/x-subrip', 'application/srt', 'text/srt', 'application/json'].indexOf(t);
+    const best = transcripts.filter(t => rank(t.type) >= 0).sort((a, b) => rank(a.type) - rank(b.type))[0];
+    if (best) ep.transcript = best;
+    episodes.push(ep);
   }
   return { title: channel, episodes };
 }
 
 /** Keyboard shortcuts (event.code with Alt+Shift); also available as palette commands. */
-export const SHORTCUTS = { KeyK: 'toggle', KeyJ: 'back', KeyL: 'forward', KeyT: 'timestamp', KeyA: 'markA', KeyB: 'markB', KeyC: 'clip' } as const;
+export const SHORTCUTS = { KeyK: 'toggle', KeyJ: 'back', KeyL: 'forward', KeyT: 'timestamp', KeyA: 'markA', KeyB: 'markB', KeyC: 'clip', KeyM: 'mute', ArrowUp: 'volumeUp', ArrowDown: 'volumeDown', KeyR: 'loop', KeyP: 'playBlock' } as const;
+
+export interface Chapter { start: number; title: string }
+/** Podcast namespace chapters JSON; entries hidden from the table of contents are skipped. */
+export function parseChapters(json: any): Chapter[] {
+  return (json?.chapters ?? []).filter((c: any) => c && c.toc !== false && typeof c.startTime === 'number').map((c: any) => ({ start: c.startTime, title: String(c.title ?? '') })).sort((a: Chapter, b: Chapter) => a.start - b.start);
+}
+
+/** Podcast namespace JSON transcript → timed lines (speaker kept as a prefix). */
+export function parseTranscriptJson(json: any): { start: number; end: number; text: string }[] {
+  return (json?.segments ?? []).filter((s: any) => typeof s.startTime === 'number' && s.body).map((s: any) => ({ start: s.startTime, end: typeof s.endTime === 'number' ? s.endTime : s.startTime + 2, text: s.speaker ? `${s.speaker}: ${s.body}` : String(s.body) }));
+}
+
+/** Apple Podcasts show id, for the iTunes lookup API (which returns the RSS feed URL). */
+export const applePodcastId = (url: string) => /podcasts\.apple\.com\/.*\/id(\d+)/.exec(url)?.[1] ?? null;
+
+/** Media URL in a block: Roam video/YouTube components first, then a YouTube or audio link. */
+export function mediaUrlIn(text: string): string | null {
+  const component = /\{\{\s*(?:\[\[)?(?:video|youtube|audio)(?:\]\])?\s*:\s*(https?:\/\/[^\s}]+)\s*\}\}/i.exec(text)?.[1];
+  if (component) return component;
+  for (const m of text.matchAll(/https?:\/\/[^\s)\]}]+/g)) if (youtubeId(m[0]) || /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|webm|mp4)(\?|#|$)/i.test(m[0])) return m[0];
+  return null;
+}
+
+/** Roam's native `{{[[video-timestamp]]: 01:23}}` → seconds. */
+export function nativeTimestamp(text: string): number | null {
+  const m = /\{\{\s*(?:\[\[)?video-timestamp(?:\]\])?\s*:\s*([\d:]+(?:\.\d+)?)\s*\}\}/i.exec(text);
+  if (!m) return null;
+  try { return parseTime(m[1]); } catch { return null; }
+}
+
+export interface ClipRef extends Clip { blockUid: string; text: string }
+/** Every clip of one source, in time order, from `[uid, string]` rows. */
+export function clipsOf(rows: readonly [string, string][], source: string): ClipRef[] {
+  const out: ClipRef[] = [];
+  for (const [uid, text] of rows) for (const m of text.matchAll(/\{\{\s*(?:\[\[)?audio-clip(?:\]\])?\s*:([^}]*)\}\}/g)) {
+    const c = parseClip([m[1]]); if (c && c.source === source) out.push({ ...c, blockUid: uid, text });
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+/** Transcript text overlapping [start, end) (3 s when the clip has no end). */
+export function cuesBetween(cues: readonly { start: number; end: number; text: string }[], start: number, end?: number): string {
+  const e = end ?? start + 3;
+  return cues.filter(c => c.start < e && c.end > start).map(c => c.text).join(' ');
+}
