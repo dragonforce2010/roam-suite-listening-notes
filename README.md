@@ -4,9 +4,9 @@
 
 ![Listening Notes](docs/media/hero.webp)
 
-**▶ Watch the walkthrough** (this extension starts at 1:19): [https://youtu.be/okO9m1eRYTY?t=79](https://youtu.be/okO9m1eRYTY?t=79)
+**▶ Watch the walkthrough** (this extension starts at 1:19): [https://youtu.be/vDhtrSnn0U4?t=79](https://youtu.be/vDhtrSnn0U4?t=79)
 
-[![Roam Suite 1.1 walkthrough](docs/media/video-thumbnail.webp)](https://youtu.be/okO9m1eRYTY?t=79)
+[![Roam Suite 1.1 walkthrough](docs/media/video-thumbnail.webp)](https://youtu.be/vDhtrSnn0U4?t=79)
 
 [简体中文说明](README.zh-CN.md)
 

@@ -4,9 +4,9 @@
 
 ![听写笔记](docs/media/hero.webp)
 
-**▶ 观看演示视频**（本扩展从 1:19 开始）：[https://youtu.be/okO9m1eRYTY?t=79](https://youtu.be/okO9m1eRYTY?t=79)
+**▶ 观看演示视频**（本扩展从 1:19 开始）：[https://youtu.be/vDhtrSnn0U4?t=79](https://youtu.be/vDhtrSnn0U4?t=79)
 
-[![Roam Suite 1.1 演示](docs/media/video-thumbnail.webp)](https://youtu.be/okO9m1eRYTY?t=79)
+[![Roam Suite 1.1 演示](docs/media/video-thumbnail.webp)](https://youtu.be/vDhtrSnn0U4?t=79)
 
 [English](README.md)
 
