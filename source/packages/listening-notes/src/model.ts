@@ -1,9 +1,10 @@
 // Listening Notes: source detection, readable clip markup, RSS episodes. Pure.
 import { formatTime, parseTime } from '../../audio/src/model.ts';
+import { components } from '../../core/src/v2/model.ts';
 export { formatTime, parseTime };
 
 export type SourceKind = 'youtube' | 'audio' | 'rss' | 'local';
-export interface Source { kind: SourceKind; url: string; title: string; videoId?: string; page?: string }
+export interface Source { kind: SourceKind; url: string; title: string; videoId?: string; page?: string; /** The address must not be written into the graph. */ private?: boolean }
 export interface Clip { source: string; start: number; end?: number }
 
 /** YouTube video id from watch, youtu.be, shorts, embed and live URLs. */
@@ -52,6 +53,9 @@ export function clipMarkup(sourcePage: string, start: number, end?: number): str
   return `{{audio-clip: [[${sourcePage}]] ${range}}}`;
 }
 
+/** The first clip in a block. */
+export const clipIn = (text: string): Clip | null => components(text, 'audio-clip').map(parseClip).find(Boolean) ?? null;
+
 /** Parses the component arguments (`[[Source]] 00:01–00:03.5`); tolerant of `|` separators. */
 export function parseClip(args: readonly string[]): Clip | null {
   const text = args.join(' ').trim();
@@ -75,9 +79,9 @@ export function readSourceAttributes(lines: readonly string[]): { url?: string; 
 }
 
 /** Page title for a new source: the media title, made safe for `[[ ]]`. */
-export const pageTitleFor = (title: string) => title.replace(/[\[\]#]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled recording';
+export const pageTitleFor = (title: string) => title.replace(/[\[\]{}#]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled recording';
 
-export interface Episode { title: string; url: string; date?: string; chapters?: string; transcript?: { url: string; type: string } }
+export interface Episode { title: string; url: string; date?: string; private?: boolean; chapters?: string; transcript?: { url: string; type: string } }
 const unxml = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').trim();
 /** Episodes with an audio enclosure, newest first as in the feed. */
 export function parseRss(xml: string): { title: string; episodes: Episode[] } {
@@ -97,9 +101,6 @@ export function parseRss(xml: string): { title: string; episodes: Episode[] } {
   }
   return { title: channel, episodes };
 }
-
-/** Keyboard shortcuts (event.code with Alt+Shift); also available as palette commands. */
-export const SHORTCUTS = { KeyK: 'toggle', KeyJ: 'back', KeyL: 'forward', KeyT: 'timestamp', KeyA: 'markA', KeyB: 'markB', KeyC: 'clip', KeyM: 'mute', ArrowUp: 'volumeUp', ArrowDown: 'volumeDown', KeyR: 'loop', KeyP: 'playBlock' } as const;
 
 export interface Chapter { start: number; title: string }
 /** Podcast namespace chapters JSON; entries hidden from the table of contents are skipped. */
@@ -134,8 +135,8 @@ export interface ClipRef extends Clip { blockUid: string; text: string }
 /** Every clip of one source, in time order, from `[uid, string]` rows. */
 export function clipsOf(rows: readonly [string, string][], source: string): ClipRef[] {
   const out: ClipRef[] = [];
-  for (const [uid, text] of rows) for (const m of text.matchAll(/\{\{\s*(?:\[\[)?audio-clip(?:\]\])?\s*:([^}]*)\}\}/g)) {
-    const c = parseClip([m[1]]); if (c && c.source === source) out.push({ ...c, blockUid: uid, text });
+  for (const [uid, text] of rows) for (const args of components(text, 'audio-clip')) {
+    const c = parseClip(args); if (c && c.source === source) out.push({ ...c, blockUid: uid, text });
   }
   return out.sort((a, b) => a.start - b.start);
 }

@@ -6,18 +6,29 @@ import { uidFromBlockId } from '../../core/src/v2/model.ts';
 import { parseSubtitles } from '../../audio/src/subtitles.ts';
 import { clipTime, detectKind, formatTime, parseRss, pillTime } from './model.ts';
 import type { Episode } from './model.ts';
+import { isPrivateUrl } from './sources.ts';
 import type { Recent, Store } from './store.ts';
 
 const BPPopover = Popover as unknown as React.ComponentType<any>;
 const BPMenu = Menu as unknown as React.ComponentType<any>;
 const BPMenuItem = MenuItem as unknown as React.ComponentType<any>;
 
-/** Where the cursor was in the block being edited, so a click that ends editing can still insert there. */
-let lastCaret: { uid: string; pos: number; at: number } | null = null;
+/**
+ * Where the cursor was in the block being edited, so a click in the dock that ends editing can still
+ * insert there. It lasts only as long as the user stays in the dock (see `watchCaret`).
+ */
+let lastCaret: { uid: string; pos: number; text: string } | null = null;
 const rememberCaret = () => {
   const ta = document.activeElement as HTMLTextAreaElement | null;
-  if (ta?.tagName === 'TEXTAREA' && ta.classList.contains('rm-block-input')) { const uid = uidFromBlockId(ta.id); if (uid) lastCaret = { uid, pos: ta.selectionStart, at: Date.now() }; }
+  if (ta?.tagName === 'TEXTAREA' && ta.classList.contains('rm-block-input')) { const uid = uidFromBlockId(ta.id); if (uid) lastCaret = { uid, pos: ta.selectionStart, text: ta.value }; }
 };
+/** Any click, key or focus outside the dock means the user moved on: forget the remembered cursor. */
+export function watchCaret(): () => void {
+  const forget = (e: Event) => { if (!(e.target as Element | null)?.closest?.('.rln-dock')) lastCaret = null; };
+  const events = ['pointerdown', 'keydown', 'focusin'];
+  for (const name of events) document.addEventListener(name, forget, true);
+  return () => { lastCaret = null; for (const name of events) document.removeEventListener(name, forget, true); };
+}
 /**
  * Keeps the block editor focused while dock buttons are clicked (seen in Roam: clicks ended editing).
  * Transcript text stays selectable; the caret is remembered instead.
@@ -37,19 +48,20 @@ export function insertAtCursor(text: string): boolean {
   return true;
 }
 
-export async function insertOrAppend(ctx: Ctx, store: Store, text: string | null, fromSelection = false) {
+/** `from`: what asked for it. Only a click in the dock may use the remembered cursor; a shortcut never does. */
+export async function insertOrAppend(ctx: Ctx, store: Store, text: string | null, from: 'dock' | 'selection' | 'shortcut' = 'dock') {
   if (!text) { ctx.toast(ctx.t('先载入音频（片段需要先标记 A）。', 'Load audio first (a clip needs an A mark).'), 'warning'); return; }
-  if (fromSelection) {
+  if (from === 'selection') {
     // (seen in Roam) with transcript text selected, typing into the still-focused block went nowhere:
     // leave the block first so Roam saves it, then write at the remembered caret.
     const ta = document.activeElement as HTMLTextAreaElement | null;
     if (ta?.tagName === 'TEXTAREA') { rememberCaret(); ta.blur(); await new Promise(r => setTimeout(r, 250)); }
   } else if (insertAtCursor(text)) return;
-  if (lastCaret && Date.now() - lastCaret.at < 120_000) {
-    const { uid, pos } = lastCaret; lastCaret = null;
+  if (lastCaret && from !== 'shortcut') {
+    const { uid, pos, text: seen } = lastCaret; lastCaret = null;
     const before = ctx.api.pull('[:block/string]', [':block/uid', uid])?.[':block/string'];
     if (typeof before === 'string') {
-      const at = Math.min(pos, before.length), head = before.slice(0, at);
+      const at = before === seen ? pos : before.length, head = before.slice(0, at);
       await ctx.api.data.block.update({ block: { uid, string: `${head}${head && !/\s$/.test(head) ? ' ' : ''}${text} ${before.slice(at)}`.replace(/ +$/, '') } });
       return;
     }
@@ -109,7 +121,8 @@ function EmptyLoad({ ctx, store, onEpisodes }: { ctx: Ctx; store: Store; onEpiso
         if (!r || !r.ok) throw new Error(t('这个播客源不允许浏览器直接读取。请粘贴某一集的音频链接。', 'This feed does not allow browser access. Paste an episode’s audio link instead.'));
         const feed = parseRss(await r.text());
         if (!feed.episodes.length) throw new Error(t('源里没有找到音频。', 'No audio episodes in this feed.'));
-        onEpisodes(feed.episodes.slice(0, 50));
+        // The episodes of a private feed are private too, even when only the feed's address shows it.
+        onEpisodes(feed.episodes.slice(0, 50).map(e => (isPrivateUrl(feedUrl) ? { ...e, private: true } : e)));
       } else { await store.loadUrl(raw, ''); onEpisodes(null); }
     } catch (e) { store.setError(e instanceof Error ? e.message : String(e)); }
   };
@@ -174,7 +187,7 @@ export function ListeningDock({ ctx, store }: { ctx: Ctx; store: Store }) {
   const insertSelection = () => {
     const page = s.source?.page; const sel = selection; if (!page || !sel) return;
     setSelection(null); window.getSelection()?.removeAllRanges();
-    void insertOrAppend(ctx, store, `${sel.text} {{audio-clip: [[${page}]] ${clipTime(sel.start)}–${clipTime(sel.end)}}}`, true);
+    void insertOrAppend(ctx, store, `${sel.text} {{audio-clip: [[${page}]] ${clipTime(sel.start)}–${clipTime(sel.end)}}}`, 'selection');
   };
   const onCueMouseUp = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest('.rln-selection')) return;

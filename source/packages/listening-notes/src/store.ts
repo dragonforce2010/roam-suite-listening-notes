@@ -5,7 +5,9 @@ import type { Cue } from '../../audio/src/model.ts';
 import { parseSubtitles } from '../../audio/src/subtitles.ts';
 import { AudioPlayer, YouTubePlayer } from './player.ts';
 import type { Player } from './player.ts';
-import { applePodcastId, clipMarkup, clipsOf, pageTitleFor, parseChapters, parseTranscriptJson, readSourceAttributes, sourceAttributes, youtubeId, youtubeStart } from './model.ts';
+import { applePodcastId, clipMarkup, clipsOf, parseChapters, parseTranscriptJson, youtubeId, youtubeStart } from './model.ts';
+import { ensureSourcePage, isPrivateUrl, readSourcePage } from './sources.ts';
+import type { PrivateUrls } from './sources.ts';
 import type { Chapter, ClipRef, Episode, Source } from './model.ts';
 
 export interface Recent { title: string; url: string; kind: Source['kind'] }
@@ -47,21 +49,31 @@ export function createStore(ctx: Ctx) {
   const unbindMediaKeys = () => { if (!media) return; for (const k of ['play', 'pause', 'seekbackward', 'seekforward', 'previoustrack', 'nexttrack']) { try { media.setActionHandler(k, null); } catch { /* ignore */ } } };
   ctx.dispose(() => { clearInterval(rangeTimer); state.player?.destroy(); unbindMediaKeys(); if (localUrl) URL.revokeObjectURL(localUrl); });
 
-  const pageUid = (title: string) => api.pull('[:block/uid]', [':node/title', title])?.[':block/uid'] as string | undefined;
-
-  async function ensureSourcePage(s: Source): Promise<string> {
-    const title = pageTitleFor(s.title);
-    if (pageUid(title)) return title;
-    const uid = api.util.generateUID();
-    await api.data.page.create({ page: { title, uid } });
-    for (const [i, line] of sourceAttributes(s).entries()) await api.data.block.create({ location: { 'parent-uid': uid, order: i }, block: { string: line } });
-    return title;
+  // Addresses with a login or token never enter the graph; they are kept here, by source page.
+  const secrets: PrivateUrls = {
+    get: uid => ctx.settings.get<Record<string, string>>('private-sources', {})[uid],
+    set: (uid, url) => ctx.settings.set('private-sources', { ...ctx.settings.get<Record<string, string>>('private-sources', {}), [uid]: url }),
+  };
+  /** Each load takes a number; when a newer one started, or the extension was unloaded, the older one stops. */
+  let current = 0;
+  const begin = () => { const mine = ++current; return () => mine === current && !ctx.signal.aborted; };
+  async function openPage(source: Source): Promise<void> {
+    source.page = await ensureSourcePage(api, source, secrets);
+    if ((source.private || isPrivateUrl(source.url)) && !ctx.settings.get('private-told', false)) {
+      await ctx.settings.set('private-told', true);
+      ctx.toast(ctx.t('这个链接带有访问凭证，所以没有写进图谱，只保存在插件设置里。', 'This link contains an access token, so it is kept in the extension’s settings and not written to the graph.'), 'primary', undefined, 12000);
+    }
   }
 
   function attach(player: Player, source: Source) {
     offPlayer(); state.player?.destroy();
     if (localUrl && source.kind !== 'local') { URL.revokeObjectURL(localUrl); localUrl = null; }
-    offPlayer = player.onChange(emit);
+    offPlayer = player.onChange(() => {
+      const problem = player.error();
+      const error = problem === 'embed' ? ctx.t('这个视频不允许在其他网站播放。', 'The owner of this video does not allow playing it on other sites.')
+        : problem ? ctx.t('没能载入这个音频或视频。请检查链接能否在浏览器里直接打开。', 'This recording could not be loaded. Check that the link opens in your browser.') : '';
+      if (error && state.error !== error) set({ error }); else emit();
+    });
     set({ player, source, a: null, b: null, rangeEnd: null, loop: false, queue: null, queueIndex: 0, cues: [], chapters: [], error: '' });
     bindMediaKeys();
     if (source.kind !== 'local') void ctx.settings.set('recent', [{ title: source.page ?? source.title, url: source.url, kind: source.kind }, ...ctx.settings.get<Recent[]>('recent', []).filter(r => r.url !== source.url)].slice(0, 6));
@@ -75,7 +87,9 @@ export function createStore(ctx: Ctx) {
   const store = {
     get: () => state,
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
-    async loadUrl(url: string, title: string) {
+    /** Null when a newer load, or unloading the extension, took over. */
+    async loadUrl(url: string, title: string, hidden = false): Promise<Source | null> {
+      const active = begin();
       set({ busy: true, error: '' });
       try {
         const id = youtubeId(url);
@@ -83,22 +97,27 @@ export function createStore(ctx: Ctx) {
           let name = title;
           if (!name) { try { const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`); if (r.ok) name = (await r.json()).title; } catch { /* offline or blocked */ } }
           const source: Source = { kind: 'youtube', url: `https://www.youtube.com/watch?v=${id}`, title: name || `YouTube ${id}`, videoId: id };
-          source.page = await ensureSourcePage(source);
+          if (!active()) return null;
+          await openPage(source);
+          if (!active()) return null;
           attach(new YouTubePlayer(id, youtubeStart(url)), source);
           return source;
         }
         const name = title || decodeURIComponent(new URL(url).pathname.split('/').pop() || 'Recording').replace(/\.[a-z0-9]+$/i, '');
-        const source: Source = { kind: 'audio', url, title: name };
-        source.page = await ensureSourcePage(source);
+        const source: Source = { kind: 'audio', url, title: name, private: hidden || undefined };
+        await openPage(source);
+        if (!active()) return null;
         attach(new AudioPlayer(url), source);
         return source;
-      } finally { set({ busy: false }); }
+      } finally { if (active()) set({ busy: false }); }
     },
     /** A podcast episode, with its chapters and transcript when the feed provides them. */
     async loadEpisode(ep: Episode) {
-      await store.loadUrl(ep.url, ep.title);
-      if (ep.transcript) void fetch(ep.transcript.url).then(async r => { if (!r.ok) return; const cues = ep.transcript!.type.includes('json') ? parseTranscriptJson(await r.json()).map((c, i) => ({ ...c, line: i + 1 })) : parseSubtitles(await r.text()).cues; if (cues.length) set({ cues }); }).catch(() => {});
-      if (ep.chapters) void fetch(ep.chapters).then(async r => { if (r.ok) set({ chapters: parseChapters(await r.json()) }); }).catch(() => {});
+      const source = await store.loadUrl(ep.url, ep.title, ep.private);
+      if (!source) return;
+      const here = () => state.source === source;
+      if (ep.transcript) void fetch(ep.transcript.url).then(async r => { if (!r.ok) return; const cues = ep.transcript!.type.includes('json') ? parseTranscriptJson(await r.json()).map((c, i) => ({ ...c, line: i + 1 })) : parseSubtitles(await r.text()).cues; if (cues.length && here()) set({ cues }); }).catch(() => {});
+      if (ep.chapters) void fetch(ep.chapters).then(async r => { if (!r.ok) return; const chapters = parseChapters(await r.json()); if (here()) set({ chapters }); }).catch(() => {});
     },
     /** Apple Podcasts show link → its RSS feed, through Apple's public lookup API. */
     async resolveFeed(url: string): Promise<string> {
@@ -109,24 +128,26 @@ export function createStore(ctx: Ctx) {
       return feed;
     },
     async loadFile(file: File) {
+      const active = begin();
+      const source: Source = { kind: 'local', url: `local:${file.name}`, title: file.name.replace(/\.[a-z0-9]+$/i, '') };
+      await openPage(source);
+      if (!active()) return null;
       if (localUrl) URL.revokeObjectURL(localUrl);
       localUrl = URL.createObjectURL(file);
-      const source: Source = { kind: 'local', url: `local:${file.name}`, title: file.name.replace(/\.[a-z0-9]+$/i, '') };
-      source.page = await ensureSourcePage(source);
       attach(new AudioPlayer(localUrl), source);
       return source;
     },
     /** Loads the source a clip points to; local files must be chosen again (never uploaded). */
     async loadPage(title: string): Promise<boolean> {
       if (state.source?.page === title) return true;
-      const uid = pageUid(title); if (!uid) { set({ error: ctx.t(`找不到来源页面 [[${title}]]。`, `Source page [[${title}]] not found.`) }); return false; }
-      const lines: string[] = (api.pull('[{:block/children [:block/string]}]', [':block/uid', uid])?.[':block/children'] ?? []).map((c: any) => c[':block/string'] ?? '');
-      const { url, kind } = readSourceAttributes(lines);
-      if (!url || kind === 'local') { set({ error: kind === 'local' ? ctx.t(`请重新选择本地文件“${title}”。本地音频从不上传。`, `Choose the local file “${title}” again. Local audio is never uploaded.`) : ctx.t(`[[${title}]] 没有 source-url:: 属性。`, `[[${title}]] has no source-url:: attribute.`) }); return false; }
-      await store.loadUrl(url, title);
-      return true;
+      const saved = readSourcePage(api, title, secrets); if (!saved) { set({ error: ctx.t(`找不到来源页面 [[${title}]]。`, `Source page [[${title}]] not found.`) }); return false; }
+      const { url, kind } = saved;
+      if (!url || kind === 'local') { set({ error: kind === 'local' ? ctx.t(`请重新选择本地文件“${title}”。本地音频从不上传。`, `Choose the local file “${title}” again. Local audio is never uploaded.`) : ctx.t(`[[${title}]] 上没有可用的 source-url::（私密链接只保存在载入它的账号里）。`, `[[${title}]] has no usable source-url:: (private links are kept only for the account that loaded them).`) }); return false; }
+      return !!(await store.loadUrl(url, title));
     },
-    unload() { offPlayer(); state.player?.destroy(); unbindMediaKeys(); set({ player: null, source: null, a: null, b: null, cues: [], chapters: [], rangeEnd: null, loop: false, queue: null, error: '' }); },
+    /** The dock closes: the iframe leaves the page, so stop and remember the position. */
+    suspend() { state.player?.suspend(); set({ rangeEnd: null, queue: null }); },
+    unload() { current++; offPlayer(); state.player?.destroy(); unbindMediaKeys(); set({ player: null, source: null, a: null, b: null, cues: [], chapters: [], rangeEnd: null, loop: false, queue: null, error: '', busy: false }); },
     play() { state.player?.play(); },
     toggle() { const p = state.player; if (!p) return; set({ rangeEnd: null, queue: null }); p.playing() ? p.pause() : p.play(); },
     seekBy(d: number) { const p = state.player; if (p) p.seek(p.time() + d); },
@@ -143,8 +164,8 @@ export function createStore(ctx: Ctx) {
     /** Every clip of the current source, in time order. */
     clips(): ClipRef[] {
       const page = state.source?.page; if (!page) return [];
-      const rows: [string, string][] = api.q(`[:find ?u ?s :where [?p :node/title "${page.replace(/"/g, '\\"')}"] [?b :block/refs ?p] [?b :block/uid ?u] [?b :block/string ?s]]`);
-      return clipsOf(rows, page);
+      const refs = api.pull('[{:block/_refs [:block/uid :block/string]}]', [':node/title', page])?.[':block/_refs'] ?? [];
+      return clipsOf(refs.map((b: any): [string, string] => [b[':block/uid'], b[':block/string'] ?? '']), page);
     },
     /** Review: plays each clip in order (8 s for a point in time). */
     playAll(list: ClipRef[]) { if (!list.length || !state.player) return; set({ queue: list }); playQueued(0); },
