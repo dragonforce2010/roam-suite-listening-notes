@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clipMarkup, detectKind, pageTitleFor, parseClip, parseRss, readSourceAttributes, sourceAttributes, youtubeId, youtubeStart } from '../packages/listening-notes/src/model.ts';
+import { clipMarkup, clipOver, detectKind, pageTitleFor, parseClip, parseRss, readSourceAttributes, sourceAttributes, youtubeId, youtubeStart } from '../packages/listening-notes/src/model.ts';
 import { componentArgs } from '../packages/core/src/v2/model.ts';
 
 test('YouTube ids come from every common URL shape', () => {
@@ -94,4 +94,30 @@ test('transcript text between two times, for clip previews', async () => {
   const cues = [{ start: 0, end: 2, text: 'one' }, { start: 2, end: 4, text: 'two' }, { start: 4, end: 6, text: 'three' }];
   assert.equal(cuesBetween(cues, 2.5, 5), 'two three');
   assert.equal(cuesBetween(cues, 1, undefined), 'one two');
+});
+
+// Second review of Depot PR #1608.
+test('entities in episode titles are decoded, in decimal, hex and double-encoded form', () => {
+  const title = (t: string) => parseRss(`<rss><channel><title>S</title><item><title>${t}</title><enclosure url="https://x.io/1.mp3?a=1&amp;b=2"/></item></channel></rss>`).episodes[0];
+  assert.equal(title('Don&#8217;t stop').title, 'Don’t stop');
+  assert.equal(title('Don&#x2019;t &amp; can&rsquo;t').title, 'Don’t & can’t');
+  assert.equal(title('<![CDATA[Q&amp;A &#8211; part 1]]>').title, 'Q&A – part 1');
+  assert.equal(title('Don&amp;#8217;t').title, 'Don’t');
+  assert.equal(title('odd &#99999999; &unknown;').title, 'odd &#99999999; &unknown;');
+  assert.equal(title('x').url, 'https://x.io/1.mp3?a=1&b=2');
+  assert.equal(pageTitleFor(title('Don&#8217;t').title), 'Don’t');
+});
+
+test('feeds on an rss. host are read as feeds', () => {
+  assert.equal(detectKind('https://rss.example.com/show'), 'rss');
+  assert.equal(detectKind('https://press.example.com/show.mp3'), 'audio');
+});
+
+test('a clip is over at its end, or when the recording is', () => {
+  assert.equal(clipOver({ time: 15, end: 20, duration: 60, ended: false }), false);
+  assert.equal(clipOver({ time: 19.98, end: 20, duration: 60, ended: false }), true);
+  assert.equal(clipOver({ time: 57.99, end: 63, duration: 58, ended: false }), true);
+  assert.equal(clipOver({ time: 57.5, end: 63, duration: 58, ended: true }), true);
+  assert.equal(clipOver({ time: 4, end: 12, duration: 58, ended: true }), false); // the last clip ended, this one has just begun
+  assert.equal(clipOver({ time: 3, end: 8, duration: 0, ended: false }), false);
 });

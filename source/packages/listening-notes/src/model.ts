@@ -4,7 +4,7 @@ import { components } from '../../core/src/v2/model.ts';
 export { formatTime, parseTime };
 
 export type SourceKind = 'youtube' | 'audio' | 'rss' | 'local';
-export interface Source { kind: SourceKind; url: string; title: string; videoId?: string; page?: string; /** The address must not be written into the graph. */ private?: boolean }
+export interface Source { kind: SourceKind; url: string; title: string; videoId?: string; /** The source page; its title is read from the graph, because it can be renamed. */ pageUid?: string; page?: string; /** The address must not be written into the graph. */ private?: boolean }
 export interface Clip { source: string; start: number; end?: number }
 
 /** YouTube video id from watch, youtu.be, shorts, embed and live URLs. */
@@ -33,7 +33,7 @@ export function detectKind(input: string): SourceKind | null {
   if (youtubeId(input)) return 'youtube';
   let url: URL; try { url = new URL(input.trim()); } catch { return null; }
   if (!/^https?:$/.test(url.protocol)) return null;
-  if (/\.(xml|rss)$/i.test(url.pathname) || /\/(feed|rss)(\/|$)/i.test(url.pathname) || /feeds?\./i.test(url.hostname)) return 'rss';
+  if (/\.(xml|rss)$/i.test(url.pathname) || /\/(feed|rss)(\/|$)/i.test(url.pathname) || /(?:feeds?|(?:^|\.)rss)\./i.test(url.hostname)) return 'rss';
   return 'audio';
 }
 
@@ -82,15 +82,23 @@ export function readSourceAttributes(lines: readonly string[]): { url?: string; 
 export const pageTitleFor = (title: string) => title.replace(/[\[\]{}#]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled recording';
 
 export interface Episode { title: string; url: string; date?: string; private?: boolean; chapters?: string; transcript?: { url: string; type: string } }
-const unxml = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').trim();
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', ndash: '–', mdash: '—', hellip: '…' };
+const decode = (s: string) => s.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (whole, dec, hex, name) => {
+  if (name) return ENTITIES[name] ?? whole;
+  const code = dec ? Number(dec) : parseInt(hex, 16);
+  return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : whole;
+});
+const unxml = (s: string) => decode(s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')).trim();
+/** Titles are often HTML inside XML, so they are encoded twice: `Don&amp;#8217;t`. */
+const unhtml = (s: string) => decode(unxml(s)).trim();
 /** Episodes with an audio enclosure, newest first as in the feed. */
 export function parseRss(xml: string): { title: string; episodes: Episode[] } {
-  const channel = unxml(/<channel[\s\S]*?<title>([\s\S]*?)<\/title>/.exec(xml)?.[1] ?? '');
+  const channel = unhtml(/<channel[\s\S]*?<title>([\s\S]*?)<\/title>/.exec(xml)?.[1] ?? '');
   const episodes: Episode[] = [];
   for (const item of xml.match(/<item[\s>][\s\S]*?<\/item>/g) ?? []) {
     const url = /<enclosure[^>]*\burl=["']([^"']+)["']/.exec(item)?.[1];
     if (!url) continue;
-    const ep: Episode = { title: unxml(/<title>([\s\S]*?)<\/title>/.exec(item)?.[1] ?? 'Episode'), url: unxml(url), date: unxml(/<pubDate>([\s\S]*?)<\/pubDate>/.exec(item)?.[1] ?? '') || undefined };
+    const ep: Episode = { title: unhtml(/<title>([\s\S]*?)<\/title>/.exec(item)?.[1] ?? 'Episode'), url: unxml(url), date: unxml(/<pubDate>([\s\S]*?)<\/pubDate>/.exec(item)?.[1] ?? '') || undefined };
     const chapters = /<podcast:chapters[^>]*\burl=["']([^"']+)["']/.exec(item)?.[1]; if (chapters) ep.chapters = unxml(chapters);
     // Prefer timed formats we can read: WebVTT, SRT, then the JSON transcript format.
     const transcripts = [...item.matchAll(/<podcast:transcript\b([^>]*)>/g)].map(m => ({ url: unxml(/\burl=["']([^"']+)["']/.exec(m[1])?.[1] ?? ''), type: (/\btype=["']([^"']+)["']/.exec(m[1])?.[1] ?? '').toLowerCase() })).filter(t => t.url);
@@ -140,6 +148,12 @@ export function clipsOf(rows: readonly [string, string][], source: string): Clip
   }
   return out.sort((a, b) => a.start - b.start);
 }
+
+/**
+ * A clip ends at its end, or with the recording: a point in time plays for 8 s, which can lie beyond it.
+ * `ended` counts only near the end: YouTube may still report it just after a jump to the next clip.
+ */
+export const clipOver = (p: { time: number; end: number; duration: number; ended: boolean }) => (p.ended && p.time >= p.duration - 1) || p.time >= Math.min(p.end, p.duration || Infinity) - 0.04;
 
 /** Transcript text overlapping [start, end) (3 s when the clip has no end). */
 export function cuesBetween(cues: readonly { start: number; end: number; text: string }[], start: number, end?: number): string {

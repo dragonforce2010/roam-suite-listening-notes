@@ -3,6 +3,7 @@ import { Button, Classes, Icon, InputGroup, Menu, MenuItem, Popover, Position, T
 import type { Ctx } from '../../core/src/v2/runtime.tsx';
 import { Keys, Tabs } from '../../core/src/v2/ui.tsx';
 import { uidFromBlockId } from '../../core/src/v2/model.ts';
+import { liveString } from '../../core/src/v2/writes.ts';
 import { parseSubtitles } from '../../audio/src/subtitles.ts';
 import { clipTime, detectKind, formatTime, parseRss, pillTime } from './model.ts';
 import type { Episode } from './model.ts';
@@ -20,7 +21,7 @@ const BPMenuItem = MenuItem as unknown as React.ComponentType<any>;
 let lastCaret: { uid: string; pos: number; text: string } | null = null;
 const rememberCaret = () => {
   const ta = document.activeElement as HTMLTextAreaElement | null;
-  if (ta?.tagName === 'TEXTAREA' && ta.classList.contains('rm-block-input')) { const uid = uidFromBlockId(ta.id); if (uid) lastCaret = { uid, pos: ta.selectionStart, text: ta.value }; }
+  if (ta?.tagName === 'TEXTAREA' && ta.classList.contains('rm-block-input')) { const uid = uidFromBlockId(ta.id); if (uid) lastCaret = { uid, pos: ta.selectionEnd, text: ta.value }; }
 };
 /** Any click, key or focus outside the dock means the user moved on: forget the remembered cursor. */
 export function watchCaret(): () => void {
@@ -38,6 +39,8 @@ const keepFocus = (e: React.MouseEvent) => { rememberCaret(); if ((e.target as H
 export function insertAtCursor(text: string): boolean {
   const ta = document.activeElement as HTMLTextAreaElement | null;
   if (!ta || ta.tagName !== 'TEXTAREA' || !ta.classList.contains('rm-block-input')) return false;
+  // Selected text is kept: the clip goes after it.
+  ta.setSelectionRange(ta.selectionEnd, ta.selectionEnd);
   const before = ta.value.slice(0, ta.selectionStart);
   const pad = before && !/\s$/.test(before) ? ' ' : '';
   // execCommand keeps Roam's undo history; fall back to the value setter.
@@ -48,28 +51,47 @@ export function insertAtCursor(text: string): boolean {
   return true;
 }
 
+/** The block's text once Roam has saved what was in the editor; null when that does not happen. */
+async function savedText(ctx: Ctx, uid: string, seen: string): Promise<string | null> {
+  for (const end = Date.now() + 2000; ;) {
+    if (liveString(ctx.api, uid) === seen) return seen;
+    if (Date.now() >= end) return null;
+    await new Promise(r => setTimeout(r, 40));
+  }
+}
+
 /** `from`: what asked for it. Only a click in the dock may use the remembered cursor; a shortcut never does. */
 export async function insertOrAppend(ctx: Ctx, store: Store, text: string | null, from: 'dock' | 'selection' | 'shortcut' = 'dock') {
+  try { await insert(ctx, store, text, from); }
+  catch (e) { ctx.toast(`${ctx.t('没有插入', 'Nothing was inserted')}: ${e instanceof Error ? e.message : String(e)}`, 'danger'); }
+}
+async function insert(ctx: Ctx, store: Store, text: string | null, from: 'dock' | 'selection' | 'shortcut') {
   if (!text) { ctx.toast(ctx.t('先载入音频（片段需要先标记 A）。', 'Load audio first (a clip needs an A mark).'), 'warning'); return; }
   if (from === 'selection') {
     // (seen in Roam) with transcript text selected, typing into the still-focused block went nowhere:
     // leave the block first so Roam saves it, then write at the remembered caret.
     const ta = document.activeElement as HTMLTextAreaElement | null;
-    if (ta?.tagName === 'TEXTAREA') { rememberCaret(); ta.blur(); await new Promise(r => setTimeout(r, 250)); }
+    if (ta?.tagName === 'TEXTAREA') { rememberCaret(); ta.blur(); }
   } else if (insertAtCursor(text)) return;
   if (lastCaret && from !== 'shortcut') {
     const { uid, pos, text: seen } = lastCaret; lastCaret = null;
-    const before = ctx.api.pull('[:block/string]', [':block/uid', uid])?.[':block/string'];
-    if (typeof before === 'string') {
-      const at = before === seen ? pos : before.length, head = before.slice(0, at);
-      await ctx.api.data.block.update({ block: { uid, string: `${head}${head && !/\s$/.test(head) ? ' ' : ''}${text} ${before.slice(at)}`.replace(/ +$/, '') } });
+    // Writing replaces the whole block, so its stored text must be what the user saw while typing.
+    const before = await savedText(ctx, uid, seen);
+    if (before === null) {
+      ctx.toast(ctx.t('这个块的内容和刚才编辑时不一样，所以没有插入。请点进块里再试一次。', 'The block no longer has the text you were editing, so nothing was inserted. Click into it and try again.'), 'warning');
       return;
     }
+    const head = before.slice(0, pos);
+    await ctx.api.data.block.update({ block: { uid, string: `${head}${head && !/\s$/.test(head) ? ' ' : ''}${text} ${before.slice(pos)}`.replace(/ +$/, '') } });
+    return;
   }
-  const page = store.get().source?.page; if (!page) return;
-  const uid = ctx.api.pull('[:block/uid]', [':node/title', page])?.[':block/uid'];
-  await ctx.api.data.block.create({ location: { 'parent-uid': uid, order: 'last' }, block: { string: text } });
-  ctx.toast(ctx.t(`没有正在编辑的块，已添加到 [[${page}]]。`, `No block was being edited; added to [[${page}]].`), 'primary');
+  const page = store.get().source?.pageUid, title = store.page(); if (!page) return;
+  if (!ctx.api.pull('[:node/title]', [':block/uid', page])?.[':node/title']) {
+    ctx.toast(ctx.t(`来源页面 [[${title}]] 已被删除。请重新载入这个来源，或先点进要写的块。`, `The source page [[${title}]] was deleted. Load this source again, or click into the block you want to write in.`), 'warning');
+    return;
+  }
+  await ctx.api.data.block.create({ location: { 'parent-uid': page, order: 'last' }, block: { string: text } });
+  ctx.toast(ctx.t(`没有正在编辑的块，已添加到 [[${title}]]。`, `No block was being edited; added to [[${title}]].`), 'primary');
 }
 
 const RATES = [0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -139,7 +161,7 @@ function EmptyLoad({ ctx, store, onEpisodes }: { ctx: Ctx; store: Store; onEpiso
         <input ref={file} type="file" accept="audio/*,video/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) void store.loadFile(f); e.target.value = ''; }} />
       </div>
       {recent.length > 0 && <div className="rln-recent"><div className="rln-label">{t('最近', 'Recent')}</div>{recent.map(r => (
-        <button type="button" key={r.url} className="rln-recent-row" onClick={() => void store.loadUrl(r.url, r.title)}><Icon icon={KIND_ICON[r.kind] as any} iconSize={12} /><span className="rln-recent-title">{r.title}</span></button>
+        <button type="button" key={r.url} className="rln-recent-row" onClick={() => void store.loadRecent(r)}><Icon icon={KIND_ICON[r.kind] as any} iconSize={12} /><span className="rln-recent-title">{r.title}</span></button>
       ))}</div>}
       {!recent.length && <Button minimal small icon="lab-test" onClick={() => (window as any).roamSuiteListening?.sample?.()}>{t('用示例试试', 'Try with a sample')}</Button>}
       <p className="rln-privacy"><Icon icon="lock" iconSize={11} />{t('本地文件只在浏览器里播放，从不上传。', 'Local files play in your browser and are never uploaded.')}</p>
@@ -152,13 +174,12 @@ export function ListeningDock({ ctx, store }: { ctx: Ctx; store: Store }) {
   const s = useSyncExternalStore(store.subscribe, store.get);
   useTick(250);
   const [episodes, setEpisodes] = useState<Episode[] | null>(null);
-  const [rate, setRate] = useState(1);
   const [subs, setSubs] = useState('');
   const [tab, setTab] = useState('clips');
   const [selection, setSelection] = useState<{ text: string; start: number; end: number } | null>(null);
   const subFile = useRef<HTMLInputElement>(null);
   const mediaHost = useRef<HTMLDivElement>(null);
-  const p = s.player;
+  const p = s.player, rate = s.rate, page = store.page();
   useEffect(() => { const host = mediaHost.current; if (host && p) host.replaceChildren(p.element); }, [p]);
   const clips = useMemo(() => (s.source ? store.clips() : []), [s.source, s.player, Math.floor((p?.time() ?? 0) / 3)]);
   const time = p ? p.time() : 0, duration = p ? p.duration() : 0;
@@ -183,15 +204,15 @@ export function ListeningDock({ ctx, store }: { ctx: Ctx; store: Store }) {
     </div>
   );
 
-  const rateMenu = <BPMenu>{RATES.map(r => <BPMenuItem key={r} text={`${r}×`} active={r === rate} onClick={() => { setRate(r); store.rate(r); }} />)}</BPMenu>;
+  const rateMenu = <BPMenu>{RATES.map(r => <BPMenuItem key={r} text={`${r}×`} active={r === rate} onClick={() => store.rate(r)} />)}</BPMenu>;
   const insertSelection = () => {
-    const page = s.source?.page; const sel = selection; if (!page || !sel) return;
+    const sel = selection; if (!page || !sel) return;
     setSelection(null); window.getSelection()?.removeAllRanges();
     void insertOrAppend(ctx, store, `${sel.text} {{audio-clip: [[${page}]] ${clipTime(sel.start)}–${clipTime(sel.end)}}}`, 'selection');
   };
   const onCueMouseUp = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest('.rln-selection')) return;
-    const sel = window.getSelection(); const text = sel?.toString().trim() ?? '';
+    const sel = window.getSelection(); const text = sel?.toString().replace(/\s+/g, ' ').trim() ?? '';
     if (!sel || !text) { setSelection(null); return; }
     const a = (sel.anchorNode?.parentElement as HTMLElement | null)?.closest<HTMLElement>('.rln-cue'), b = (sel.focusNode?.parentElement as HTMLElement | null)?.closest<HTMLElement>('.rln-cue');
     if (!a || !b) { setSelection(null); return; }
@@ -203,7 +224,7 @@ export function ListeningDock({ ctx, store }: { ctx: Ctx; store: Store }) {
     <div className="rln" onMouseDown={keepFocus}>
       <div className="rln-source">
         <span className={`rln-kind is-${s.source.kind}`}><Icon icon={KIND_ICON[s.source.kind] as any} iconSize={11} /></span>
-        <a href="#" title={s.source.page} onClick={e => { e.preventDefault(); void ctx.navigate(ctx.api.pull('[:block/uid]', [':node/title', s.source!.page])?.[':block/uid'] ?? '', e.shiftKey); }}>{s.source.page}</a>
+        {page ? <a href="#" title={page} onClick={e => { e.preventDefault(); void ctx.navigate(s.source!.pageUid!, e.shiftKey); }}>{page}</a> : <span className="rln-source-new">{s.source.title}</span>}
         <Button minimal small icon="cross" title={t('换一个来源', 'Change source')} onClick={() => { store.unload(); setEpisodes(null); }} />
       </div>
       <div ref={mediaHost} className={`rln-media rln-${s.source.kind}`} />
@@ -227,8 +248,8 @@ export function ListeningDock({ ctx, store }: { ctx: Ctx; store: Store }) {
         <Button small minimal icon="repeat" active={s.loop} disabled={s.a === null || s.b === null} onClick={() => store.toggleLoop()} title={t('A–B 循环（⌥⇧R）', 'Loop A–B (⌥⇧R)')} />
       </div>
       <div className="rln-actions rln-ab">
-        <Button intent="primary" icon="time" className="rln-stamp" onClick={() => void insertOrAppend(ctx, store, store.timestamp())}>{t('插入时间点', 'Insert timestamp')} <Keys keys="⌥⇧T" /></Button>
-        <Button icon="cut" disabled={s.a === null} onClick={() => void insertOrAppend(ctx, store, store.clip())}>{t('插入片段', 'Insert clip')} <Keys keys="⌥⇧C" /></Button>
+        <Button intent="primary" icon="time" className="rln-stamp" disabled={!page} onClick={() => void insertOrAppend(ctx, store, store.timestamp())}>{t('插入时间点', 'Insert timestamp')} <Keys keys="⌥⇧T" /></Button>
+        <Button icon="cut" disabled={s.a === null || !page} onClick={() => void insertOrAppend(ctx, store, store.clip())}>{t('插入片段', 'Insert clip')} <Keys keys="⌥⇧C" /></Button>
       </div>
       <Tabs id="rln-tabs" renderActiveTabPanelOnly selectedTabId={tab} onChange={(id: string) => setTab(id)} className="rln-tabs">
         <Tab id="clips" title={<>{t('片段', 'Clips')} <span className="rln-n">{clips.length}</span></>} panel={

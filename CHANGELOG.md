@@ -1,3 +1,16 @@
+# 1.1.2
+
+- Fixed: an episode that is private only because of its feed could be written into the graph when it was loaded again from Recent.
+- A recording finds its page again after you rename it, from a clip, from Recent or by its link. Clips made while it plays use the new title.
+- A source page is created only after the recording has loaded, so a link that is not a recording leaves nothing behind.
+- Inserting keeps selected text and goes after it. *Insert as clip* waits until Roam has saved the block, and inserts nothing when the text does not match.
+- Selecting transcript lines no longer picks up their times.
+- The chosen speed stays when you change the source.
+- Clip review no longer gets stuck on a clip close to the end of the recording.
+- Episode titles such as `Don&#8217;t` are decoded.
+- Local files with the same name but a different size get their own pages.
+- The dock says so when the source page was deleted.
+
 # 1.1.1
 
 - Recordings with the same title get their own source pages, and a page of yours with that title is left alone.

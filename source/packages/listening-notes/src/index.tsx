@@ -31,7 +31,7 @@ const css = `
 .rln-episodes{max-height:340px;overflow:auto}
 .rln-episode-extras{display:flex;gap:4px}.rln-episode-date{font-size:11px;color:var(--rs-muted)}
 .rln-source{display:flex;align-items:center;gap:8px;margin:0 0 8px;min-width:0}
-.rln-source a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--rs-fg)!important}
+.rln-source a,.rln-source-new{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--rs-fg)!important}
 .rln-kind{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;flex:0 0 22px;background:var(--rs-hover);color:var(--rs-muted)}
 .rln-kind.is-youtube{background:rgba(255,0,0,.1);color:#e02424}
 .rln-media.rln-youtube iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px;background:#000;display:block}
@@ -74,7 +74,7 @@ const css = `
 .rln-cues{position:relative;max-height:240px;overflow:auto}
 .rln-cue{display:flex;gap:10px;align-items:flex-start;padding:5px 6px;border-radius:6px;cursor:pointer;line-height:1.5}
 .rln-cue:hover{background:var(--rs-hover)}.rln-active{background:var(--rs-accent-soft)}
-.rln-cue-time{font-variant-numeric:tabular-nums;color:var(--rs-muted);font-size:11px;flex:0 0 auto;padding-top:2px}.rln-cue-text{flex:1}
+.rln-cue-time{user-select:none;-webkit-user-select:none;font-variant-numeric:tabular-nums;color:var(--rs-muted);font-size:11px;flex:0 0 auto;padding-top:2px}.rln-cue-text{flex:1}
 .rln-selection{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;margin-bottom:4px;border-radius:8px;background:var(--rs-surface);box-shadow:var(--rs-shadow);font-size:12px;color:var(--rs-muted)}
 .rln-error{display:flex;gap:6px;align-items:center;margin-top:8px;padding:8px 10px;border-radius:7px;background:var(--rs-warning-soft);color:var(--rs-warning);font-size:12px}
 .rln-foot{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:10px;padding-top:8px;border-top:1px solid var(--rs-border);font-size:11px;color:var(--rs-muted)}
@@ -102,7 +102,7 @@ export default defineExtension({
       const label = `${pillTime(clip.start)}${clip.end !== undefined ? `–${pillTime(clip.end)}` : ''}`;
       const exact = `${clipTime(clip.start)}${clip.end !== undefined ? `–${clipTime(clip.end)}` : ''}`;
       const s = store.get();
-      const said = s.source?.page === clip.source && s.cues.length ? cuesBetween(s.cues, clip.start, clip.end) : '';
+      const said = store.page() === clip.source && s.cues.length ? cuesBetween(s.cues, clip.start, clip.end) : '';
       const tip = <div className="rln-tip"><b>{clip.source}</b>{exact}{said && <i>“{said.length > 220 ? `${said.slice(0, 220)}…` : said}”</i>}<small>{ctx.t('点击播放 · Shift+点击打开来源', 'Click to play · Shift+click opens the source')}</small></div>;
       return (
         <BPTooltip content={tip} position={Position.TOP} hoverOpenDelay={250}>

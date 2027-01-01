@@ -26,7 +26,7 @@
 - **Review what you saved.** The Clips tab lists every clip of the current source in time order; **Play every clip in order** turns your notes into a highlight reel.
 - **Transcripts and chapters.** Paste or choose an SRT/WebVTT file — or load a podcast episode that ships `podcast:transcript` and `podcast:chapters`, which appear automatically. Select any transcript text and insert it as a clip with its exact time.
 - **Works with Roam's video blocks.** Right-click a block with `{{[[video]]}}` or a YouTube/audio link → *Open in Listening Notes*; native `{{[[video-timestamp]]}}` children can be turned into clips in one reviewed step.
-- **Readable and private.** Clips are plain text that still reads well without the extension. The source page keeps `source-url::` and `source-type::`. Local files play in your browser and are never uploaded. Links that contain a login or an access token, as paid podcast feeds do, are kept in the extension's settings instead of the graph.
+- **Readable and private.** Clips are plain text that still reads well without the extension. The source page keeps `source-url::` and `source-type::`. Local files play in your browser and are never uploaded. Links that contain a login or an access token, as paid podcast feeds do, are kept in the extension's settings instead of the graph. A token inside the path of an address (`/private/abc123/feed.xml`) can't be recognised, so such a link is written to its source page like any other.
 
 ## Install
 

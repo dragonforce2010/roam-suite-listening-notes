@@ -3,7 +3,7 @@ export interface Player {
   readonly element: HTMLElement;
   play(): void; pause(): void; seek(t: number): void; setRate(r: number): void;
   setVolume(v: number): void; volume(): number; setMuted(m: boolean): void; muted(): boolean;
-  time(): number; duration(): number; playing(): boolean; ready(): boolean;
+  time(): number; duration(): number; playing(): boolean; /** It played to its end. */ ended(): boolean; ready(): boolean;
   /** What went wrong, or an empty string. */
   error(): '' | 'load' | 'embed';
   /** The player leaves the page: stop, and continue from here when it comes back. */
@@ -36,7 +36,7 @@ export class AudioPlayer extends Base implements Player {
   play() { void this.element.play().catch(() => this.emit()); }
   pause() { this.element.pause(); }
   seek(t: number) { this.wanted = this.element.readyState < 3 ? Math.max(0, t) : null; this.element.currentTime = Math.max(0, Math.min(t, this.duration() || t)); this.emit(); }
-  setRate(r: number) { this.element.playbackRate = r; }
+  setRate(r: number) { this.element.defaultPlaybackRate = this.element.playbackRate = r; }
   setVolume(v: number) { this.element.volume = Math.max(0, Math.min(1, v)); this.emit(); }
   volume() { return this.element.volume; }
   setMuted(m: boolean) { this.element.muted = m; this.emit(); }
@@ -44,6 +44,7 @@ export class AudioPlayer extends Base implements Player {
   time() { return this.wanted ?? (this.element.currentTime || 0); }
   duration() { return Number.isFinite(this.element.duration) ? this.element.duration : 0; }
   playing() { return !this.element.paused && !this.element.ended; }
+  ended() { return this.element.ended; }
   ready() { return this.element.readyState >= 1; }
   error() { return this.element.error ? 'load' as const : '' as const; }
   suspend() { this.pause(); }
@@ -52,7 +53,7 @@ export class AudioPlayer extends Base implements Player {
 
 export class YouTubePlayer extends Base implements Player {
   readonly element: HTMLIFrameElement;
-  private state = { time: 0, at: performance.now(), duration: 0, playing: false, ready: false, rate: 1, volume: 100, muted: false, error: '' as '' | 'load' | 'embed' };
+  private state = { time: 0, at: performance.now(), duration: 0, playing: false, ended: false, ready: false, rate: 1, volume: 100, muted: false, error: '' as '' | 'load' | 'embed' };
   /** Asked for before YouTube was ready (or while the player was off the page); done as soon as it is. */
   private wanted: { seek: number | null; play: boolean } = { seek: null, play: false };
   private hello = 0;
@@ -67,7 +68,7 @@ export class YouTubePlayer extends Base implements Player {
       this.becomeReady();
       if (typeof info.currentTime === 'number' && this.wanted.seek === null) { this.state.time = info.currentTime; this.state.at = performance.now(); }
       if (typeof info.duration === 'number' && info.duration > 0) this.state.duration = info.duration;
-      if (typeof info.playerState === 'number') this.state.playing = info.playerState === 1;
+      if (typeof info.playerState === 'number') { this.state.playing = info.playerState === 1; this.state.ended = info.playerState === 0; }
       if (typeof info.playbackRate === 'number') this.state.rate = info.playbackRate;
       if (typeof info.volume === 'number') this.state.volume = info.volume;
       if (typeof info.muted === 'boolean') this.state.muted = info.muted;
@@ -104,12 +105,12 @@ export class YouTubePlayer extends Base implements Player {
     // Seeking a video that has not started would start it, so the position waits for Play.
     const { seek } = this.wanted; this.wanted = { seek: null, play: false };
     if (seek !== null) this.command('seekTo', [seek, true]);
-    this.command('playVideo'); this.state.at = performance.now(); this.state.playing = true; this.emit();
+    this.command('playVideo'); this.state.at = performance.now(); this.state.playing = true; this.state.ended = false; this.emit();
   }
   suspend() { const at = this.time(); if (this.state.ready) this.command('pauseVideo'); clearInterval(this.hello); Object.assign(this.state, { time: at, at: performance.now(), playing: false, ready: false }); this.wanted = { seek: at, play: false }; this.emit(); }
   error() { return this.state.error; }
   pause() { this.wanted.play = false; this.command('pauseVideo'); this.state.time = this.time(); this.state.at = performance.now(); this.state.playing = false; this.emit(); }
-  seek(t: number) { if (this.state.ready && this.wanted.seek === null) this.command('seekTo', [Math.max(0, t), true]); else this.wanted.seek = Math.max(0, t); this.state.time = Math.max(0, t); this.state.at = performance.now(); this.emit(); }
+  seek(t: number) { if (this.state.ready && this.wanted.seek === null) this.command('seekTo', [Math.max(0, t), true]); else this.wanted.seek = Math.max(0, t); this.state.time = Math.max(0, t); this.state.at = performance.now(); this.state.ended = false; this.emit(); }
   setRate(r: number) { this.state.rate = r; this.command('setPlaybackRate', [r]); }
   setVolume(v: number) { this.state.volume = Math.round(Math.max(0, Math.min(1, v)) * 100); this.command('setVolume', [this.state.volume]); this.emit(); }
   volume() { return this.state.volume / 100; }
@@ -123,6 +124,7 @@ export class YouTubePlayer extends Base implements Player {
   }
   duration() { return this.state.duration; }
   playing() { return this.state.playing; }
+  ended() { return this.state.ended; }
   ready() { return this.state.ready; }
   destroy() { clearInterval(this.hello); window.removeEventListener('message', this.onMessage); this.element.src = 'about:blank'; this.listeners.clear(); }
 }

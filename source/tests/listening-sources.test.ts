@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ensureSourcePage, isPrivateUrl, PRIVATE_NOTE, readSourcePage } from '../packages/listening-notes/src/sources.ts';
+import { ensureSourcePage, findSourcePage, isPrivateUrl, localAddress, PRIVATE_NOTE, readSourcePage } from '../packages/listening-notes/src/sources.ts';
 import { clipIn, clipMarkup, clipsOf, pageTitleFor } from '../packages/listening-notes/src/model.ts';
 import { fakeGraph } from './fixtures/fake-graph.ts';
 
@@ -8,8 +8,8 @@ import { fakeGraph } from './fixtures/fake-graph.ts';
 function setup(pages: Record<string, string[]>) {
   const g = fakeGraph(pages);
   const kept = new Map<string, string>();
-  const secrets = { get: (uid: string) => kept.get(uid), set: async (uid: string, url: string) => void kept.set(uid, url) };
-  const open = (url: string, title: string, extra = {}) => ensureSourcePage(g.api, { kind: 'audio', url, title, ...extra }, secrets);
+  const secrets = { get: (uid: string) => kept.get(uid), set: async (uid: string, url: string) => void kept.set(uid, url), uids: (url: string) => [...kept].filter(([, u]) => u === url).map(([uid]) => uid) };
+  const open = async (url: string, title: string, extra = {}) => (await ensureSourcePage(g.api, { kind: 'audio', url, title, ...extra }, secrets)).title;
   return { g, kept, secrets, open };
 }
 
@@ -37,7 +37,7 @@ test('a page that exists only because notes link to it becomes the source page',
 });
 
 test('YouTube links to the same video share a page', async () => {
-  const { open } = setup({ Zoo: ['source-url:: https://youtu.be/jNQXAC9IVRw'] });
+  const { open } = setup({ Zoo: ['source-url:: https://youtu.be/jNQXAC9IVRw'], 'source-url': [] });
   assert.equal(await open('https://www.youtube.com/watch?v=jNQXAC9IVRw', 'Zoo'), 'Zoo');
 });
 
@@ -64,4 +64,50 @@ test('titles with a bar work from the page to the clip', () => {
   const text = `note ${clipMarkup(page, 5, 10)}`;
   assert.deepEqual(clipIn(text), { source: page, start: 5, end: 10 });
   assert.equal(clipsOf([['b1', text]], page).length, 1);
+});
+
+// Second review of Depot PR #1608.
+test('a recording is found by its address after its page was renamed', async () => {
+  const { open, g, secrets } = setup({});
+  const long = `Talk #1: ${'very '.repeat(30)}long`;
+  for (const [url, title] of [['https://a.example/1.mp3', 'Episode 1'], ['https://youtu.be/jNQXAC9IVRw', 'Zoo'], ['https://a.example/p.mp3?token=x', 'Paid'], ['local:talk.mp3?size=9', 'talk']]) {
+    await open(url, title); const uid = g.page(title)!.uid;
+    for (const renamed of [`My notes on ${title}`, `${title} ${long}`]) {
+      await g.api.data.page.update({ page: { uid, title: renamed } });
+      assert.equal(await open(url, title), renamed);
+      assert.deepEqual(findSourcePage(g.api, { kind: 'audio', url, title }, secrets), { uid, title: renamed });
+    }
+    assert.equal(g.page(title), undefined, 'no second page');
+  }
+  assert.equal(await open('https://www.youtube.com/watch?v=jNQXAC9IVRw', 'Zoo'), `Zoo ${long}`);
+});
+
+test('a note that only mentions an address is not a source page', async () => {
+  const { open } = setup({ 'source-url': [], Notes: ['see source-url:: https://a.example/1.mp3'], Other: ['source-url:: https://b.example/1.mp3'] });
+  assert.equal(await open('https://a.example/1.mp3', 'Episode 1'), 'Episode 1');
+});
+
+test('an address that was private once stays private, also when its page is gone', async () => {
+  const { open, g } = setup({});
+  const url = 'https://cdn.example/ep2.mp3'; // private only because of its feed
+  await open(url, 'Paid show', { private: true });
+  await g.api.data.page.delete({ page: { uid: g.page('Paid show')!.uid } });
+  assert.equal(await open(url, 'Paid show'), 'Paid show');
+  assert.ok(!g.dump().includes('cdn.example'));
+});
+
+test('looking for a source page writes nothing', () => {
+  const { g, secrets } = setup({ Notes: ['x'] });
+  const before = g.dump();
+  assert.equal(findSourcePage(g.api, { kind: 'audio', url: 'https://a.example/article', title: 'Article' }, secrets), null);
+  assert.equal(g.dump(), before);
+});
+
+test('local files with the same name but another size get their own pages', async () => {
+  const { open } = setup({ memo: ['source-url:: local:memo.m4a'], 'source-url': [] });
+  const file = (name: string, size: number) => localAddress({ name, size });
+  assert.equal(await open(file('talk.mp3', 100), 'talk'), 'talk');
+  assert.equal(await open(file('talk.mp3', 200), 'talk'), 'talk (recording)');
+  assert.equal(await open(file('talk.mp3', 100), 'talk'), 'talk');
+  assert.equal(await open(file('memo.m4a', 5), 'memo'), 'memo'); // saved by an earlier version, without the size
 });
