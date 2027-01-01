@@ -1,14 +1,20 @@
 # Roam Suite：听写笔记
 
-**边听边记：播放器停靠在页面旁边，一个按键就把当前时刻变成可回放的片段。支持 YouTube、播客、音频链接和本地文件，适用于 [Roam Research](https://roamresearch.com)。**
+**边听 YouTube 和播客边记，不再来回找进度。打字时按 Option+Shift+T，当前这一刻就变成笔记里可以回放的片段。**
 
-![听写笔记](docs/media/hero.webp)
+![Roam Suite：听写笔记](https://raw.githubusercontent.com/dragonforce2010/roam-suite-listening-notes/main/docs/media/market.gif)
+
+- 🎧 **播放器一直在旁边，** 换页面也不会断。
+- ⏱️ **一个快捷键，一个片段。** 光标不用离开正在写的块。
+- 🔁 **只听精华。** 一集里的所有片段按顺序连播。
+
+![听写笔记](https://raw.githubusercontent.com/dragonforce2010/roam-suite-listening-notes/main/docs/media/hero.webp)
 
 **▶ 观看演示视频**（本扩展从 0:57 开始）：[https://youtu.be/adLNlHr05ag?t=57](https://youtu.be/adLNlHr05ag?t=57)
 
-[![Roam Suite 1.1 演示](docs/media/video-thumbnail.webp)](https://youtu.be/adLNlHr05ag?t=57)
+[![Roam Suite 1.1 演示](https://raw.githubusercontent.com/dragonforce2010/roam-suite-listening-notes/main/docs/media/video-thumbnail.webp)](https://youtu.be/adLNlHr05ag?t=57)
 
-[English](README.md)
+[English](https://github.com/dragonforce2010/roam-suite-listening-notes/blob/main/README.md)
 
 ## 和同类插件比
 
@@ -38,19 +44,19 @@
 
 ### 打字时插入时间点
 
-![打字时插入时间点](docs/media/notes.gif)
+![打字时插入时间点](https://raw.githubusercontent.com/dragonforce2010/roam-suite-listening-notes/main/docs/media/notes.gif)
 
 粘贴 YouTube、播客订阅源、Apple Podcasts 或音频链接（或选择本地文件），点 **载入**，会自动为它建一个来源页。播放后点进任意块写笔记，遇到要点就按 **⌥⇧T**。之后点 ▶ 胶囊即可跳回；Shift+点击打开来源页。
 
 ### 片段复习与迷你条
 
-![片段复习](docs/media/review.gif)
+![片段复习](https://raw.githubusercontent.com/dragonforce2010/roam-suite-listening-notes/main/docs/media/review.gif)
 
 标记 **A** 和 **B**，插入片段，然后打开“片段”页，选择 **按顺序连播所有片段**。需要空间时可把停靠窗收成迷你条（播放/暂停、时间、插入时间点）。
 
 ### 从字幕生成片段
 
-![从字幕生成片段](docs/media/transcript.gif)
+![从字幕生成片段](https://raw.githubusercontent.com/dragonforce2010/roam-suite-listening-notes/main/docs/media/transcript.gif)
 
 载入字幕后，点击某一句跳到那里，或选中文字后点 **插入为片段**。
 

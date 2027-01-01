@@ -1,14 +1,20 @@
 # Roam Suite: Listening Notes
 
-**Take notes while you listen or watch: a player docked beside your page, and one key that turns the current moment into a clip you can replay. YouTube, podcasts, audio links and local files, for [Roam Research](https://roamresearch.com).**
+**Take notes on YouTube and podcasts without losing your place. Press Option+Shift+T while typing, and this exact moment becomes a clip you can replay from your notes.**
 
-![Listening Notes](docs/media/hero.webp)
+![Roam Suite: Listening Notes](https://raw.githubusercontent.com/dragonforce2010/roam-suite-listening-notes/main/docs/media/market.gif)
+
+- 🎧 **The player stays put** while you move between pages.
+- ⏱️ **One shortcut, one clip.** Your cursor never leaves the block.
+- 🔁 **Play back only the good parts.** Every clip of an episode, in order.
+
+![Listening Notes](https://raw.githubusercontent.com/dragonforce2010/roam-suite-listening-notes/main/docs/media/hero.webp)
 
 **▶ Watch the walkthrough** (this extension starts at 0:57): [https://youtu.be/adLNlHr05ag?t=57](https://youtu.be/adLNlHr05ag?t=57)
 
-[![Roam Suite 1.1 walkthrough](docs/media/video-thumbnail.webp)](https://youtu.be/adLNlHr05ag?t=57)
+[![Roam Suite 1.1 walkthrough](https://raw.githubusercontent.com/dragonforce2010/roam-suite-listening-notes/main/docs/media/video-thumbnail.webp)](https://youtu.be/adLNlHr05ag?t=57)
 
-[简体中文说明](README.zh-CN.md)
+[简体中文说明](https://github.com/dragonforce2010/roam-suite-listening-notes/blob/main/README.zh-CN.md)
 
 ## Why it is different
 
@@ -38,19 +44,19 @@
 
 ### Timestamps while typing
 
-![Timestamps while typing](docs/media/notes.gif)
+![Timestamps while typing](https://raw.githubusercontent.com/dragonforce2010/roam-suite-listening-notes/main/docs/media/notes.gif)
 
 Paste a YouTube, podcast feed, Apple Podcasts or audio link (or choose a local file) and press **Load**. A source page is created for it. Play, click into any block, write, and press **⌥⇧T** whenever something matters. Click a ▶ pill later to jump back; Shift-click opens the source page.
 
 ### Clip review and the mini bar
 
-![Clip review](docs/media/review.gif)
+![Clip review](https://raw.githubusercontent.com/dragonforce2010/roam-suite-listening-notes/main/docs/media/review.gif)
 
 Mark **A** and **B**, insert the clip, then open **Clips** and **Play every clip in order**. Collapse the dock to a mini bar (play/pause, time, timestamp) when you need the space.
 
 ### Transcript to clip
 
-![Transcript to clip](docs/media/transcript.gif)
+![Transcript to clip](https://raw.githubusercontent.com/dragonforce2010/roam-suite-listening-notes/main/docs/media/transcript.gif)
 
 Load a transcript, click a line to jump there, or select text and **Insert as clip**.
 
